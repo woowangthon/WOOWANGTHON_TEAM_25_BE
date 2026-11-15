@@ -3,7 +3,7 @@ import re
 import requests
 import logging
 logger = logging.getLogger(__name__)
-ftc_key = "72e6bf8caf7ff5cf174799cd81d6d35550c0101de8f4562d9665f609b18cddd2"
+ftc_key = os.environ.get('FTC_SERVICE_KEY', "")
 
 BASE_URL = (
     "https://apis.data.go.kr/1130000/MllBs_2Service/"

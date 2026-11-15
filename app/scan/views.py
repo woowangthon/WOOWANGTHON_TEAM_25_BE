@@ -4,23 +4,28 @@ import logging
 
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import AllowAny
 from rest_framework import status
 
 from .serializers import ScanRequestSerializer
 from .services import run_scan
+from access_control.permissions import CanScan
+from access_control.limits import scan_guard
 
 logger = logging.getLogger(__name__)
 
 
 class ScanAPIView(APIView):
-    permission_classes = [AllowAny]
+    permission_classes = [CanScan]
 
     def dispatch(self, request, *args, **kwargs):
         logger.debug("HTTP METHOD: %s", request.method)
         return super().dispatch(request, *args, **kwargs)
 
     def post(self, request, *args, **kwargs):
+        with scan_guard(request):
+            return self._scan(request)
+
+    def _scan(self, request):
         logger.info("POST METHOD ENTERED")
 
         serializer = ScanRequestSerializer(data=request.data)
@@ -31,10 +36,16 @@ class ScanAPIView(APIView):
         #     serializer.validated_data.get("business_info", {}),
         # )
 
-        result = run_scan(
-            url=serializer.validated_data["url"],
-            business_info=serializer.validated_data.get("business_info", {}),
-        )
+        scan_input = {
+            "url": serializer.validated_data["url"],
+            "business_info": serializer.validated_data.get("business_info", {}),
+            "page_context": serializer.validated_data["page_context"],
+        }
+        if serializer.validated_data.get("page_observations"):
+            scan_input["page_observations"] = serializer.validated_data["page_observations"]
+        if "site_checks" in serializer.validated_data:
+            scan_input["site_checks"] = serializer.validated_data["site_checks"]
+        result = run_scan(**scan_input)
 
         return Response(
             result,

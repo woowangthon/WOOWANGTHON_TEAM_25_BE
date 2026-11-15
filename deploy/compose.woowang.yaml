@@ -1,0 +1,143 @@
+name: woowang
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  woowang-api:
+    image: woowang-api:local
+    build:
+      context: ..
+      dockerfile: dockerfile
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8002:8000"
+    networks: [frontend, private]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,uid=10001,gid=10001,mode=700
+    environment:
+      WOOWANG_PRODUCTION: "1"
+      DJANGO_DEBUG: "0"
+      DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
+      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-yeong.dev}"
+      DJANGO_CORS_ALLOWED_ORIGINS: "${DJANGO_CORS_ALLOWED_ORIGINS:?Set the installed extension origin in deploy/.env.woowang}"
+      DJANGO_DB_NAME: woowang
+      DJANGO_DB_USER: woowang
+      DJANGO_DB_HOST: woowang-db
+      DJANGO_DB_PORT: "5432"
+      DJANGO_DB_PASSWORD_FILE: /run/secrets/postgres_password
+      WOOWANG_REDIS_URL: redis://woowang-redis:6379/0
+      WOOWANG_REDIS_PASSWORD_FILE: /run/secrets/redis_password
+      WOOWANG_TRUSTED_PROXY_CIDRS: "${WOOWANG_TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128}"
+      OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-6-luna}"
+      NTS_SERVICE_KEY_FILE: /run/secrets/nts_service_key
+      FTC_SERVICE_KEY_FILE: /run/secrets/ftc_service_key
+      WOOWANG_DEMO_ENABLED: "${WOOWANG_DEMO_ENABLED:-0}"
+      WOOWANG_DEMO_EXPIRES_AT: "${WOOWANG_DEMO_EXPIRES_AT:-}"
+      WOOWANG_DEMO_MAX_DEVICES: "${WOOWANG_DEMO_MAX_DEVICES:-20}"
+      WOOWANG_DEMO_DAILY_LIMIT: "${WOOWANG_DEMO_DAILY_LIMIT:-100}"
+    secrets:
+      - django_secret_key
+      - postgres_password
+      - redis_password
+      - openai_api_key
+      - nts_service_key
+      - ftc_service_key
+    depends_on:
+      woowang-db:
+        condition: service_healthy
+      woowang-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live/', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 384m
+    cpus: 0.75
+    pids_limit: 96
+    stop_grace_period: 40s
+    logging: *logging
+
+  woowang-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    networks: [private]
+    environment:
+      POSTGRES_USER: woowang
+      POSTGRES_DB: woowang
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [postgres_password]
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30", "-c", "work_mem=2MB", "-c", "maintenance_work_mem=32MB"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "woowang", "-d", "woowang"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    logging: *logging
+
+  woowang-redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    networks: [private]
+    secrets: [redis_config, redis_password]
+    command: ["redis-server", "/run/secrets/redis_config"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/secrets/redis_password)\" redis-cli --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 32
+    logging: *logging
+
+networks:
+  frontend:
+    name: woowang_frontend
+    driver: bridge
+  private:
+    name: woowang_private
+    internal: true
+
+volumes:
+  postgres-data:
+  redis-data:
+
+secrets:
+  django_secret_key:
+    file: ./secrets/django_secret_key
+  postgres_password:
+    file: ./secrets/postgres_password
+  redis_password:
+    file: ./secrets/redis_password
+  redis_config:
+    file: ./secrets/redis_config
+  openai_api_key:
+    file: ./secrets/openai_api_key
+  nts_service_key:
+    file: ./secrets/nts_service_key
+  ftc_service_key:
+    file: ./secrets/ftc_service_key

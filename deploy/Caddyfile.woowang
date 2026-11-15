@@ -1,0 +1,63 @@
+# Insert INSIDE the EXISTING yeong.dev { ... } HTTPS site block.
+# Reuse its current DNS, certificate and listeners; do not add a second site.
+# This upstream assumes the existing Caddy runs on the Lightsail HOST.
+# For an existing container proxy, see docs/LIGHTSAIL.md for the private route.
+#
+# Structural insertion is required: put existing eNVy directives in a final
+# catchall `handle { ... }` AFTER these handlers. Do not leave an unconditional
+# `reverse_proxy`, `file_server` or `try_files` outside that catchall, since
+# Caddy directive ordering could otherwise process the Woowang request first.
+
+@woowang_bare path /woowang /woowang/
+# redir sorts before handle_path, including for the trailing-slash form.
+log_skip @woowang_bare
+redir @woowang_bare /woowang/api/v1/health/live/ 308
+
+# handle_path removes /woowang before the inner matcher and upstream request.
+# Unknown paths are consumed here, so they cannot fall through to eNVy.
+handle_path /woowang/* {
+    log_skip
+    request_body {
+        max_size 64KiB
+    }
+
+    @woowang_api {
+        path /api/v1/scan/ /api/v1/auth/login/ /api/v1/auth/demo/ /api/v1/auth/me/ /api/v1/auth/logout/ /api/v1/auth/logout-all/ /api/v1/health/live/
+        method GET POST OPTIONS
+    }
+    handle @woowang_api {
+        reverse_proxy 127.0.0.1:8002 {
+            # Internet -> host Caddy directly. A CDN or another proxy needs
+            # its own verified trust setup; never trust arbitrary client XFF.
+            header_up Host {host}
+            header_up Authorization {http.request.header.Authorization}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-Proto https
+            header_up -X-Forwarded-Host
+            header_up -Forwarded
+            header_up -Remote-User
+            header_up -X-Remote-User
+            header_up -X-Auth-Request-User
+            header_up -X-Auth-Request-Email
+            header_up -Cookie
+            # Django must not change the existing shared host's HSTS policy.
+            # The yeong.dev proxy's existing policy, if any, remains in force.
+            header_down -Strict-Transport-Security
+            transport http {
+                dial_timeout 3s
+                response_header_timeout 125s
+            }
+        }
+    }
+    handle {
+        respond 404
+    }
+}
+
+# Existing eNVy routing goes in ONE final catchall handle, for example:
+# handle {
+#     reverse_proxy 127.0.0.1:8000
+# }
+# Preserve all current eNVy directives in that block, including upload limits.
+# Stock Caddy has no rate_limit directive; Django enforces Redis-backed limits.

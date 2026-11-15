@@ -8,3 +8,6 @@ requests
 python-dotenv
 gunicorn
 sentry-sdk
+openai>=2,<3
+pydantic>=2,<3
+django-rest-knox==5.1.1

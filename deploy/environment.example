@@ -1,0 +1,17 @@
+# Copy to deploy/.env.woowang. This file contains no credentials.
+DJANGO_ALLOWED_HOSTS=yeong.dev
+# Exact trusted website origin; extension popup uses manifest host_permissions.
+# Optional explicit extension origins: chrome-extension://<32-character-ID>.
+# CORS is not API authentication. Never add a path or use a wildcard here.
+DJANGO_CORS_ALLOWED_ORIGINS=https://yeong.dev
+# Host proxy -> Docker bridge: replace with the measured frontend gateway /32.
+# Container proxy -> replace with that proxy's woowang_frontend address /32.
+# Do not use 0.0.0.0/0 or automatically trust every private network.
+WOOWANG_TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128
+OPENAI_MODEL=gpt-6-luna
+# Opt-in demo only. configure-demo.py writes an absolute UTC deadline.
+# Default OFF: regular provisioned-account authentication remains in force.
+WOOWANG_DEMO_ENABLED=0
+WOOWANG_DEMO_EXPIRES_AT=
+WOOWANG_DEMO_MAX_DEVICES=20
+WOOWANG_DEMO_DAILY_LIMIT=100

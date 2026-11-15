@@ -6,7 +6,7 @@ import requests
 #   -p 8000:8000 `
 #   -e NTS_SERVICE_KEY="$env:NTS_SERVICE_KEY" `
 
-nts_api = "72e6bf8caf7ff5cf174799cd81d6d35550c0101de8f4562d9665f609b18cddd2"
+nts_api = os.environ.get('NTS_SERVICE_KEY', "")
 API_URL = (
     "https://api.odcloud.kr/api/nts-businessman/v1/status"
 )
